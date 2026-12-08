@@ -32,7 +32,7 @@ class BlockUploadsOutOfParagraphs
 
         return preg_replace_callback('~<p\b([^>]*)>(.*?)</p>~is', function (array $m) {
             $attrs = $m[1];
-            $parts = preg_split('~(\[(' . self::BLOCK_TAGS . ')\b[^\]]*\].*?\[/\2\])~is', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
+            $parts = preg_split('~(\[('.self::BLOCK_TAGS.')\b[^\]]*\].*?\[/\2\])~is', $m[2], -1, PREG_SPLIT_DELIM_CAPTURE);
 
             if ($parts === false || count($parts) === 1) {
                 return $m[0];

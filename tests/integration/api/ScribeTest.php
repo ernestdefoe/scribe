@@ -190,4 +190,3 @@ class ScribeTest extends TestCase
         $this->assertNull($this->database()->table('posts')->where('id', 50)->value('edited_at'), 'The repair is not an edit');
     }
 }
-

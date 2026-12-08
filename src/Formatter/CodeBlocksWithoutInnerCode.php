@@ -32,7 +32,7 @@ class CodeBlocksWithoutInnerCode
 
             if (stripos($pre, 'data-lang') === false
                 && preg_match('~\bclass\s*=\s*"[^"]*\blanguage-([A-Za-z0-9_+#.-]+)~i', $m[2], $lang)) {
-                $pre .= ' data-lang="' . $lang[1] . '"';
+                $pre .= ' data-lang="'.$lang[1].'"';
             }
 
             return "<pre$pre>{$m[3]}</pre>";
