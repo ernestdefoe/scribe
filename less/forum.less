@@ -243,6 +243,18 @@
   .ProseMirror {
     flex: 1;
     min-height: 0;
+    /*
+     * 🚨 Scroll even when a theme takes our `display: flex` away.
+     *
+     * Composer themes style `.TextEditor .TextEditor-editor` (this element
+     * carries that class too) with `display: block`, at a specificity that
+     * beats ours: Canela before 0.1.0 did. Then `flex: 1` means nothing, the
+     * editable grows with its text, spills out of the composer and never
+     * scrolls (YRSHKD, Discuss d/40118). Core gives this element a definite
+     * height, so `height: 100%` keeps the editable inside it in block layout.
+     * In our own flex column `flex: 1` sets the basis and this is ignored.
+     */
+    height: 100%;
     overflow-y: auto;
     /*
      * No left padding: the title input, the toolbar and the body text all sit
