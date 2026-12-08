@@ -127,6 +127,8 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
       isEditorHtml,
       embeddedImages,
       unreachableImagesOnly,
+      uploaderTakesPastes,
+      pastedPictureHasNowhereToGo,
       looksLikeMarkdown,
       markdownToHtml,
       isStyledPlainText,
@@ -226,6 +228,13 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
           const image = hasImageFile(event);
 
           /*
+           * Whether a pasted picture has an uploader to go to; see pastedImages.
+           * 🚨 Read at RUNTIME, never imported: Scribe must build and run the
+           * same whether or not FoF Upload is installed.
+           */
+          const canUpload = uploaderTakesPastes((globalThis as any).flarum?.extensions, app.forum?.attribute('fof-upload.canUpload'));
+
+          /*
            * 🚨 A SPREADSHEET'S CELLS ARE A TABLE, NOT A PICTURE.
            *
            * Excel, Google Sheets, LibreOffice Calc and Numbers put a bitmap of
@@ -242,7 +251,7 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
             const doc = new DOMParser().parseFromString(html, 'text/html');
 
             // A picture that came only inside the HTML is uploaded like any other; see pastedImages.
-            const files = anUploaderIsInstalled() ? embeddedImages(doc) : [];
+            const files = canUpload ? embeddedImages(doc) : [];
             if (files.length) {
               this.uploadFiles(files);
               return true;
@@ -251,7 +260,7 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
             // A picture only the copier could see goes nowhere; say so rather than paste nothing.
             if (unreachableImagesOnly(doc)) {
               // Without an uploader there is nowhere to upload it, so no such advice.
-              const key = anUploaderIsInstalled() ? 'unreachable_image' : 'unreachable_image_no_upload';
+              const key = canUpload ? 'unreachable_image' : 'unreachable_image_no_upload';
               this.showNotice(extractText(app.translator.trans(`ernestdefoe-scribe.forum.paste.${key}`)));
               return true;
             }
@@ -301,7 +310,13 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
             return true;
           }
 
-          return image && anUploaderIsInstalled();
+          // A screenshot with no uploader this member may use; see pastedImages.
+          if (pastedPictureHasNowhereToGo(image, html, text, canUpload)) {
+            this.showNotice(extractText(app.translator.trans('ernestdefoe-scribe.forum.paste.image_no_upload')));
+            return true;
+          }
+
+          return image && canUpload;
         },
 
         /*
@@ -508,20 +523,4 @@ function hasImageFile(event: ClipboardEvent): boolean {
   }
 
   return false;
-}
-
-/**
- * Whether something is listening for pasted files.
- *
- * 🚨 Resolved at RUNTIME through Flarum's own registry, never imported. Scribe
- * must build and run identically whether or not FoF Upload is installed, and
- * an import of a package that is not there takes the whole forum's JS bundle
- * down with it.
- */
-function anUploaderIsInstalled(): boolean {
-  const extensions = (globalThis as any)?.flarum?.extensions;
-
-  if (!extensions) return false;
-
-  return 'fof-upload' in extensions;
 }

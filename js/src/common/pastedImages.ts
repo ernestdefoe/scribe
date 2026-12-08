@@ -75,3 +75,24 @@ export function unreachableImagesOnly(doc: Document): boolean {
   const images = Array.from(body.querySelectorAll('img'));
   return images.length > 0 && images.every((img) => !isWebImage(img.getAttribute('src') || ''));
 }
+
+/**
+ * Whether a pasted or dropped picture has an uploader to go to.
+ *
+ * 🚨 Installed is not enough: FoF Upload listens for pastes and drops only
+ * when THIS member may upload. Counting it as the uploader for everyone else
+ * swallowed their pasted screenshot and nobody uploaded it, so the paste did
+ * nothing at all (Claudius, ernestdefoe.online d/237).
+ */
+export function uploaderTakesPastes(extensions: Record<string, unknown> | undefined, canUpload: unknown): boolean {
+  return !!extensions && 'fof-upload' in extensions && !!canUpload;
+}
+
+/**
+ * A picture with nothing beside it (a screenshot) and no uploader this member
+ * may use: ProseMirror would paste nothing and say nothing, so the editor
+ * says why instead. A picture copied with HTML or text still pastes those.
+ */
+export function pastedPictureHasNowhereToGo(image: boolean, html: string, text: string, canUpload: boolean): boolean {
+  return image && !canUpload && !html && !text;
+}

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
 import { check, done } from './_harness.mjs';
-import { embeddedImages, isWebImage, unreachableImagesOnly } from '../../.test-build/pastedImages.js';
+import { embeddedImages, isWebImage, unreachableImagesOnly, uploaderTakesPastes, pastedPictureHasNowhereToGo } from '../../.test-build/pastedImages.js';
 
 const parse = (html) => new DOMParser().parseFromString(/<html[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`, 'text/html');
 const files = (html) => embeddedImages(parse(html));
@@ -86,6 +86,23 @@ check('a paste of only unreachable pictures is told apart from one with words or
   assert.equal(unreachableImagesOnly(parse('<p>Hi <img src="blob:x"></p>')), false);
   assert.equal(unreachableImagesOnly(parse('<img src="blob:x"><img src="https://example.com/a.png">')), false);
   assert.equal(unreachableImagesOnly(parse('<p></p>')), false);
+});
+
+check('FoF Upload counts as the uploader only for a member it lets upload (Claudius, d/237)', () => {
+  const fof = { 'fof-upload': {}, 'ernestdefoe-scribe': {} };
+  assert.equal(uploaderTakesPastes(fof, true), true);
+  assert.equal(uploaderTakesPastes(fof, false), false, 'installed, but this member may not upload');
+  assert.equal(uploaderTakesPastes(fof, undefined), false, 'a guest or an older FoF Upload with no attribute');
+  assert.equal(uploaderTakesPastes({ 'ernestdefoe-scribe': {} }, true), false, 'no FoF Upload');
+  assert.equal(uploaderTakesPastes(undefined, true), false);
+});
+
+check('a screenshot with nowhere to go is told apart from one that uploads or comes with HTML or text', () => {
+  assert.equal(pastedPictureHasNowhereToGo(true, '', '', false), true, 'a screenshot, no uploader: say so');
+  assert.equal(pastedPictureHasNowhereToGo(true, '', '', true), false, 'the uploader takes it');
+  assert.equal(pastedPictureHasNowhereToGo(true, '<img src="https://example.com/a.png">', '', false), false, 'a web picture pastes its HTML');
+  assert.equal(pastedPictureHasNowhereToGo(true, '', 'a caption', false), false, 'the text still pastes');
+  assert.equal(pastedPictureHasNowhereToGo(false, '', 'words', false), false, 'no picture at all');
 });
 
 done();
