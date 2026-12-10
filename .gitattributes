@@ -4,3 +4,4 @@
 /js/node_modules export-ignore
 /screenshots export-ignore
 /.github export-ignore
+/.oss-scanner export-ignore
