@@ -18,6 +18,11 @@
         "flarum/testing": "^2.0",
         "fof/synopsis": "^2.0"
     },
+    "suggest": {
+        "fof/discord-autolink": "Pasted Discord links become Discord cards",
+        "fof/upload": "Pasted and dropped images upload through FoF Upload",
+        "fof/synopsis": "Excerpts skip reply-gated text"
+    },
     "authors": [
         {
             "name": "Ernest Defoe",
@@ -40,7 +45,11 @@
             "title": "Scribe",
             "category": "feature",
             "optional-dependencies": [
-                "fof/synopsis"
+                "fof/synopsis",
+                "flarum/markdown",
+                "fof/rich-text",
+                "fof/discord-autolink",
+                "fof/upload"
             ],
             "icon": {
                 "name": "fas fa-pen-nib",

@@ -21,6 +21,10 @@ class Configure
     /** Used when the translator is unreachable or has nothing for the key. */
     private const LOCKED_FALLBACK = 'You need to reply to this discussion before you can see this.';
 
+    public function __construct(private readonly TranslatorInterface $translator)
+    {
+    }
+
     public function __invoke(Configurator $config): void
     {
         $this->registerTags($config, Vocabulary::TEMPLATES, Vocabulary::ATTRIBUTES);
@@ -108,12 +112,12 @@ class Configure
     }
 
     /**
-     * A translation, or the English default if the translator cannot be reached.
+     * A translation, or the English default if the translator fails or has nothing.
      *
      * 🚨 This runs while the formatter is being COMPILED, which happens inside
      * a cache miss on an ordinary page render. An exception escaping here does
      * not degrade one feature - it takes down every page that renders a post.
-     * A missing translator is not worth that, so it falls back.
+     * A failing translator is not worth that, so it falls back.
      */
     private function translate(string $key, string $fallback, array $params = []): string
     {
@@ -123,7 +127,7 @@ class Configure
         ));
 
         try {
-            $translated = resolve(TranslatorInterface::class)->trans($key, $params);
+            $translated = $this->translator->trans($key, $params);
         } catch (\Throwable $e) {
             return $fallback;
         }

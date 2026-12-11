@@ -3,6 +3,7 @@
 namespace ErnestDefoe\Scribe\Tests\Formatter;
 
 use ErnestDefoe\Scribe\Formatter\Configure;
+use Flarum\Locale\Translator;
 use PHPUnit\Framework\TestCase;
 use s9e\TextFormatter\Configurator;
 use s9e\TextFormatter\Unparser;
@@ -28,7 +29,8 @@ class LegacyPostTest extends TestCase
         $config->rootRules->enableAutoLineBreaks();
         $config->plugins->load('Autolink');
         $config->plugins->load('HTMLEntities');
-        (new Configure())($config);
+        // No catalogue loaded: every key comes back as itself, so the English fallbacks render.
+        (new Configure(new Translator('en')))($config);
 
         $built = $config->finalize();
         self::$parser = $built['parser'];

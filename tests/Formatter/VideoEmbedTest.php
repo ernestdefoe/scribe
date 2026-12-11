@@ -5,6 +5,7 @@ namespace ErnestDefoe\Scribe\Tests\Formatter;
 use ErnestDefoe\Scribe\Formatter\Configure;
 use ErnestDefoe\Scribe\Formatter\VideoEmbed;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Flarum\Locale\Translator;
 use PHPUnit\Framework\TestCase;
 use s9e\TextFormatter\Configurator;
 
@@ -30,7 +31,8 @@ class VideoEmbedTest extends TestCase
         $config->plugins->load('Autolink');
         $config->plugins->load('HTMLEntities');
         $config->plugins->load('Emoji');
-        (new Configure())($config);
+        // No catalogue loaded: every key comes back as itself, so the English fallbacks render.
+        (new Configure(new Translator('en')))($config);
         $config->enableJavaScript();
 
         $built = $config->finalize();
