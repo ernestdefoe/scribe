@@ -4,8 +4,8 @@ namespace ErnestDefoe\Scribe\Tests\Formatter;
 
 use ErnestDefoe\Scribe\Formatter\Configure;
 use ErnestDefoe\Scribe\Formatter\VideoEmbed;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Flarum\Locale\Translator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use s9e\TextFormatter\Configurator;
 
