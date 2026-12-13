@@ -30,6 +30,7 @@ import { registeredExtensions } from '../registry';
 import { ScribeVideo, ScribeVideoPaste } from './video';
 import { ScribeVoice } from './voice';
 import { ScribeSlashMenu } from './slashMenu';
+import { uploadNodes } from '../uploadTags';
 
 /**
  * A colour is stored in `data-color` and filtered server-side by s9e's #color.
@@ -431,6 +432,8 @@ export function buildExtensions(placeholder: string) {
     Placeholder.configure({ placeholder }),
     ScribeVoice,
     ScribeSlashMenu,
+    // FoF Upload's tags in an old post; see uploadTags.
+    ...uploadNodes({ Node }),
     /*
      * Nodes, marks and behaviours registered by other extensions, built here
      * rather than at registration time so they get TipTap without depending on

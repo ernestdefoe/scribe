@@ -134,12 +134,16 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
       isStyledPlainText,
       toEditorContent,
       toEditorSource,
+      markUploadTags,
+      uploadsEnabled,
     } = await import('../forum/tiptap/boot');
     this.toEditorContent = toEditorContent;
 
     const original = this.params.value || '';
     const converted = toEditorSource(original);
     const legacySource = converted !== original;
+    // FoF Upload's tags show as their picture, and save as the same text; see uploadTags.
+    const content = uploadsEnabled() ? markUploadTags(converted, document) : converted;
 
     // The composer can be closed while the chunk is still in flight.
     if (this.destroyed) return;
@@ -148,7 +152,7 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
       element: this.el,
       placeholder: this.params.placeholder,
       // A post written before Scribe stores Markdown, not HTML; see legacySource.
-      content: converted,
+      content,
       editable: !this.params.disabled,
       onUpdate: () => {
         // Serialise on change only. getHTML() walks the whole document, so

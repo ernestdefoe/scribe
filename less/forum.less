@@ -295,6 +295,15 @@
 
     img { max-width: 100%; height: auto; }
 
+    // FoF Upload's tags in an old post (uploadTags.ts): the picture, or the file's name.
+    .Scribe-upload { display: inline-block; max-width: 100%; vertical-align: bottom; }
+    .Scribe-upload--file {
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: var(--control-color);
+      background: var(--control-bg);
+    }
+
     /*
      * 🚨 Without this, clicking an image DOES select it — ProseMirror adds
      * `.ProseMirror-selectednode` to the DOM node the moment it becomes a

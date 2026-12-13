@@ -10,10 +10,15 @@
  */
 import { Editor, type EditorOptions } from '@tiptap/core';
 import { buildExtensions } from '../../common/tiptap/extensions';
+import { unwrapUploadTags } from '../../common/uploadTags';
 
 export function createEditor(options: Omit<EditorOptions, 'extensions'> & { placeholder: string }) {
   const { placeholder, ...rest } = options;
-  return new Editor({ ...rest, extensions: buildExtensions(placeholder) } as Partial<EditorOptions>);
+  const editor = new Editor({ ...rest, extensions: buildExtensions(placeholder) } as Partial<EditorOptions>);
+  // FoF Upload's tags are saved as the text they were, whoever asks for the HTML; see uploadTags.
+  const getHTML = editor.getHTML.bind(editor);
+  editor.getHTML = () => unwrapUploadTags(getHTML());
+  return editor;
 }
 
 export type { Editor };
@@ -25,3 +30,4 @@ export { wordNotesToSuperscript } from '../../common/wordNotes';
 export { toEditorSource } from '../../common/legacySource';
 export { toEditorContent } from '../../common/legacyInsert';
 export { looksLikeMarkdown, markdownToHtml, isStyledPlainText } from '../../common/markdownPaste';
+export { markUploadTags, uploadsEnabled } from '../../common/uploadTags';
