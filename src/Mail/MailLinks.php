@@ -3,6 +3,7 @@
 namespace ErnestDefoe\Scribe\Mail;
 
 use Flarum\Formatter\Formatter;
+use Flarum\Mail\MailFormatter;
 use Flarum\Mail\SafeSubstitution;
 
 /**
@@ -25,9 +26,13 @@ class MailLinks
 {
     private const LINK = '/\[([^\[\]<>]+)\]\(([^\s()<>"\']+)\)/';
 
+    /** Core's own mail formatter: everything but convert() goes to it. */
+    private readonly MailFormatter $mail;
+
     public function __construct(
         private readonly Formatter $formatter
     ) {
+        $this->mail = new MailFormatter($formatter);
     }
 
     public function convert(?string $content): string
@@ -42,12 +47,21 @@ class MailLinks
     }
 
     /**
-     * Anything else an email view reaches for goes to the real formatter.
+     * Anything else an email view reaches for goes to core's mail formatter.
+     *
+     * 🚨 Not to the post formatter. Core's mail formatter has helpers of its
+     * own (htmlToPlain() and plainToHtml() since Flarum 2.0.2), and the
+     * post formatter, decorated or not, has neither: Scribe 1.6.7 forwarded
+     * them there, and every plain-text email part failed with "Call to
+     * undefined method …::htmlToPlain()" (ernestdefoe.online, 2026-12-17).
+     * Whatever core's version has, it answers; the rest falls to the formatter.
      *
      * @param array<mixed> $arguments
      */
     public function __call(string $method, array $arguments): mixed
     {
-        return $this->formatter->$method(...$arguments);
+        return method_exists($this->mail, $method)
+            ? $this->mail->$method(...$arguments)
+            : $this->formatter->$method(...$arguments);
     }
 }
