@@ -267,6 +267,10 @@ php flarum cache:clear
 Then disable `flarum/markdown` (and remove `fof/rich-text`, which Scribe conflicts
 with). Your existing posts will render exactly as before.
 
+Core writes the links in its email footers ("unsubscribe here", "manage your
+settings") as Markdown. With `flarum/markdown` gone, Scribe turns them into links
+itself, so notification emails keep working links.
+
 ## Requirements
 
 - Flarum 2.0

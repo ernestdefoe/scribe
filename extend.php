@@ -14,6 +14,7 @@ use ErnestDefoe\Scribe\Formatter\Configure;
 use ErnestDefoe\Scribe\Formatter\DecodeEntitiesInCode;
 use ErnestDefoe\Scribe\Formatter\ReplyGate;
 use ErnestDefoe\Scribe\Formatter\VideoEmbed;
+use ErnestDefoe\Scribe\Mail\MailLinksProvider;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Extend;
 use Flarum\Extension\ExtensionManager;
@@ -129,6 +130,13 @@ return [
                 ? array_values(array_intersect(array_keys(VideoEmbed::providers()), array_filter($decoded, 'is_string')))
                 : [];
         }),
+
+    /*
+     * Core writes its email footer links as Markdown. Without flarum/markdown
+     * they arrive as raw "[text](url)"; this makes them links again.
+     */
+    (new Extend\ServiceProvider())
+        ->register(MailLinksProvider::class),
 
     new Extend\Locales(__DIR__.'/locale'),
 ];
