@@ -271,6 +271,13 @@ Core writes the links in its email footers ("unsubscribe here", "manage your
 settings") as Markdown. With `flarum/markdown` gone, Scribe turns them into links
 itself, so notification emails keep working links.
 
+Markdown from anything other than Scribe's editor keeps working too. Chat
+messages, bot posts, API clients and other extensions' composers often write
+Markdown; with `flarum/markdown` disabled, Scribe reads text that does not start
+with an HTML element as Markdown. What members write in Scribe always starts
+with one, so asterisks they type stay asterisks. A blank line in that Markdown
+shows as a line break, not a new paragraph.
+
 ## Requirements
 
 - Flarum 2.0

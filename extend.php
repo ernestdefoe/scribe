@@ -12,6 +12,7 @@ use ErnestDefoe\Scribe\Formatter\BlockUploadsOutOfParagraphs;
 use ErnestDefoe\Scribe\Formatter\CodeBlocksWithoutInnerCode;
 use ErnestDefoe\Scribe\Formatter\Configure;
 use ErnestDefoe\Scribe\Formatter\DecodeEntitiesInCode;
+use ErnestDefoe\Scribe\Formatter\MarkdownFromOtherWriters;
 use ErnestDefoe\Scribe\Formatter\ReplyGate;
 use ErnestDefoe\Scribe\Formatter\VideoEmbed;
 use ErnestDefoe\Scribe\Mail\MailLinksProvider;
@@ -74,6 +75,9 @@ return [
 
     (new Extend\Formatter)
         ->configure(Configure::class)
+        // Markdown from chat, bots and other extensions, while flarum/markdown is off.
+        ->configure(MarkdownFromOtherWriters::class)
+        ->parse([MarkdownFromOtherWriters::class, 'parse'])
         ->parse(BareDiscordLinks::class)
         ->parse(BlockUploadsOutOfParagraphs::class)
         ->parse(CodeBlocksWithoutInnerCode::class)
