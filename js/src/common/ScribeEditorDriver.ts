@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import app from 'flarum/common/app';
 import extractText from 'flarum/common/utils/extractText';
 import ScribeToolbar from './components/ScribeToolbar';
+import { rememberSelection } from './selectionMemory';
 import { allButtons, configuredToolbar } from './toolbarButtons';
 import type EditorDriverInterface from 'flarum/common/utils/EditorDriverInterface';
 import type { EditorDriverParams } from 'flarum/common/utils/EditorDriverInterface';
@@ -201,6 +202,9 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
 
         this.syncToolbar();
       },
+      // The member's last selection, for the toolbar to put back if something collapses it; see selectionMemory.
+      onSelectionUpdate: ({ editor }: { editor: Editor }) => rememberSelection(editor),
+      onFocus: ({ editor }: { editor: Editor }) => rememberSelection(editor),
       editorProps: {
         handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {

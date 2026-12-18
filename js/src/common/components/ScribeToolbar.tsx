@@ -7,6 +7,7 @@ import extractText from 'flarum/common/utils/extractText';
 import type { Editor } from '@tiptap/core';
 import { buttonsFor, configuredToolbar, speechSupported, ALIGN_ACTIONS, TABLE_ACTIONS, type ScribeButton } from '../toolbarButtons';
 import { insertVideo } from '../video/insert';
+import { restoreSelection } from '../selectionMemory';
 import { anyVideoFromUrl, videoBrand, videoEmbedsEnabled, videoFromUrl, watchUrl } from '../video/providers';
 
 /**
@@ -90,6 +91,18 @@ function toPickerHex(value: string): string {
 
 /** Preset defaults for the Info prompt's three colour fields. */
 const INFO_DEFAULTS = { font: '#1E2019', bg: '#B8D3D1', border: '#B8D3D1' };
+
+/**
+ * A toolbar button never takes focus from the editor on mousedown, so the
+ * member's selection stays put and nothing on the page sees the editor blur
+ * (a forum running Cascade lost it; see selectionMemory). The click still
+ * arrives, and keyboard users still Tab to the buttons. A block body on
+ * purpose: a handler that returns false would be Mithril's preventDefault for
+ * every event it is bound to.
+ */
+function keepEditorFocus(e: MouseEvent): void {
+  if (e.button === 0) e.preventDefault();
+}
 
 export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
   prompt: 'link' | 'image' | 'video' | 'color' | 'highlight' | 'spoiler' | 'info' | 'table' | 'alignMenu' | 'tableMenu' | null = null;
@@ -208,7 +221,9 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
           'data-badge': b.badge,
           'data-key': b.key,
           disabled: b.enabled ? !b.enabled(editor) : false,
+          onmousedown: keepEditorFocus,
           onclick: () => {
+            restoreSelection(editor);
             if (b.prompt) {
               this.openPrompt(b.prompt, editor);
             } else {
@@ -244,7 +259,9 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
           'aria-keyshortcuts': b.shortcut ? b.shortcut.replace('Mod', IS_MAC ? 'Meta' : 'Control').replace(/-/g, '+') : undefined,
           'data-badge': b.badge,
           disabled: b.enabled ? !b.enabled(editor) : false,
+          onmousedown: keepEditorFocus,
           onclick: () => {
+            restoreSelection(editor);
             b.run?.(editor);
             this.attrs.onChange();
           },
