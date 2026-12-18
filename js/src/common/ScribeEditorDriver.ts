@@ -135,9 +135,14 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
       toEditorContent,
       toEditorSource,
       markUploadTags,
+      markInsertedUploadTags,
       uploadsEnabled,
     } = await import('../forum/tiptap/boot');
-    this.toEditorContent = toEditorContent;
+    // An upload tag inserted by FoF Upload becomes its node, as it does in a loaded post.
+    this.toEditorContent = (text) => {
+      const html = toEditorContent(text);
+      return uploadsEnabled() ? markInsertedUploadTags(text, html, document) : html;
+    };
 
     const original = this.params.value || '';
     const converted = toEditorSource(original);

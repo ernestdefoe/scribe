@@ -30,4 +30,4 @@ export { wordNotesToSuperscript } from '../../common/wordNotes';
 export { toEditorSource } from '../../common/legacySource';
 export { toEditorContent } from '../../common/legacyInsert';
 export { looksLikeMarkdown, markdownToHtml, isStyledPlainText } from '../../common/markdownPaste';
-export { markUploadTags, uploadsEnabled } from '../../common/uploadTags';
+export { markUploadTags, markInsertedUploadTags, uploadsEnabled } from '../../common/uploadTags';

@@ -31,7 +31,9 @@ const { default: Code } = await import('@tiptap/extension-code');
 const { default: CodeBlock } = await import('@tiptap/extension-code-block');
 const { default: Link } = await import('@tiptap/extension-link');
 const { default: Image } = await import('@tiptap/extension-image');
-const { markUploadTags, readUploadTag, uploadNodes, uploadsEnabled, unwrapUploadTags } = await import('../../.test-build/uploadTags.js');
+const { markUploadTags, markInsertedUploadTags, readUploadTag, uploadNodes, uploadsEnabled, unwrapUploadTags } =
+  await import('../../.test-build/uploadTags.js');
+const { toEditorContent } = await import('../../.test-build/legacyInsert.js');
 const { toEditorSource } = await import('../../.test-build/legacySource.js');
 
 const schema = getSchema([Document, Paragraph, Text, Bold, Code, CodeBlock, Link, Image.configure({ inline: true }), ...uploadNodes({ Node })]);
@@ -159,6 +161,56 @@ check('FoF Upload off: no nodes, the tag stays plain text, nothing throws', () =
   globalThis.flarum = { extensions: { 'fof-upload': {} } };
   assert.equal(uploadsEnabled(), true);
   delete globalThis.flarum;
+});
+
+/** What the driver's insert does with a string from another extension: translate, then parse it. */
+function inserted(text) {
+  const html = markInsertedUploadTags(text, toEditorContent(text), document) ?? text;
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  return PmParser.fromSchema(schema).parse(el);
+}
+
+check("an inserted [upl-image]name[/upl-image] (media manager's name prompt) is the picture, not raw BBCode", () => {
+  // fof/upload hands over the tag plus a newline, with the name the author typed
+  const named = IMAGE.replace(']b.jpg[', ']Sunset over the lake[');
+  const doc = inserted(named + '\n');
+  assert.deepEqual(
+    nodes(doc, 'fofUploadImage').map((n) => n.attrs.bbcode),
+    [named]
+  );
+  assert.ok(!doc.textContent.includes('[upl-image'), 'no raw tag left as text');
+  assert.ok(save(doc).includes(named), 'saves as the same tag, byte for byte');
+  assert.equal(save(doc), `<p>${named}</p>`, 'on a line of its own, like an inserted image-preview');
+});
+
+check('an inserted [upl-file] becomes its node and saves unchanged', () => {
+  const doc = inserted(FILE + '\n');
+  assert.deepEqual(
+    nodes(doc, 'fofUploadFile').map((n) => n.attrs.bbcode),
+    [FILE]
+  );
+  assert.ok(save(doc).includes(FILE));
+});
+
+check('an inserted image-preview still becomes an <img>, as before', () => {
+  const html = markInsertedUploadTags(PREVIEW + '\n', toEditorContent(PREVIEW + '\n'), document);
+  assert.equal(html, toEditorContent(PREVIEW + '\n'), 'legacyInsert keeps its translation');
+  assert.match(html, /<img src="https:\/\/forum\.test\/assets\/files\/2026-12-13\/a\.png/);
+});
+
+check('an insert without a tag is untouched (null stays null, HTML stays HTML)', () => {
+  assert.equal(markInsertedUploadTags('@"Name"#p12 ', null, document), null);
+  assert.equal(markInsertedUploadTags('plain [upl-something] text', null, document), null);
+  const quote = toEditorContent('> quoted');
+  assert.equal(markInsertedUploadTags('> quoted', quote, document), quote);
+});
+
+check('an inserted tag with markup around it cannot inject HTML', () => {
+  const doc = inserted(`<img src=x onerror=alert(1)>${FILE}`);
+  assert.equal(nodes(doc, 'image').length, 0, 'the text stays text');
+  assert.ok(doc.textContent.includes('<img src=x onerror=alert(1)>'));
+  assert.equal(nodes(doc, 'fofUploadFile').length, 1);
 });
 
 done();

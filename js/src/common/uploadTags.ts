@@ -120,6 +120,35 @@ export function markUploadTags(html: string, doc: Document): string {
   return changed ? body.innerHTML : html;
 }
 
+const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * What an insert from another extension becomes, given the text it handed
+ * over and what legacyInsert made of it (null: nothing to translate).
+ *
+ * 🚨 FoF Upload's media manager inserts `[upl-image …]name[/upl-image]` (and
+ * `[upl-file …]name[/upl-file]`) after its "Name this download" prompt. Only
+ * a LOADED post went through markUploadTags, so an inserted tag landed as a
+ * line of raw BBCode in the composer (MissGamerz, ernestdefoe.online d/336).
+ * The same span a loaded post gets makes it the same node: the picture shows,
+ * and the saved text is the tag byte for byte.
+ */
+export function markInsertedUploadTags(text: string, html: string | null, doc: Document): string | null {
+  if (!text.includes('[upl-')) return html;
+
+  // One paragraph per line, as legacyInsert does for the image-preview tag: the picture gets its own line.
+  const source =
+    html ??
+    text
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => `<p>${escapeText(line)}</p>`)
+      .join('');
+  const marked = markUploadTags(source, doc);
+
+  return marked === source ? html : marked;
+}
+
 /**
  * The nodes. `fofUploadImage` holds a picture tag, `fofUploadFile` a file tag;
  * both are inline atoms whose whole content is the tag in `bbcode`.
