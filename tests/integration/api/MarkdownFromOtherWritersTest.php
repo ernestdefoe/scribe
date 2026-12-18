@@ -113,7 +113,7 @@ class MarkdownFromOtherWritersTest extends TestCase
         $this->extension('ernestdefoe-scribe');
         $this->seed();
 
-        $html = $this->post("<https://example.com> is **bold**");
+        $html = $this->post('<https://example.com> is **bold**');
 
         $this->assertStringContainsString('<strong>bold</strong>', $html);
         $this->assertStringContainsString('href="https://example.com"', $html);
@@ -125,7 +125,7 @@ class MarkdownFromOtherWritersTest extends TestCase
         $this->extension('ernestdefoe-scribe');
         $this->seed();
 
-        $html = $this->post("**hi** <script>alert(1)</script> [x](javascript:alert(1))");
+        $html = $this->post('**hi** <script>alert(1)</script> [x](javascript:alert(1))');
 
         $this->assertStringContainsString('<strong>hi</strong>', $html);
         $this->assertStringNotContainsString('<script', $html);
