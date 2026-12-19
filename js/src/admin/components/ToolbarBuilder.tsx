@@ -2,6 +2,7 @@ import app from 'flarum/admin/app';
 import Component from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import { allButtons, DEFAULT_TOOLBAR, type ScribeButton } from '../../common/toolbarButtons';
+import { arrowStep, isRtl } from '../../common/kit/rtl';
 
 declare const m: any;
 
@@ -183,8 +184,11 @@ export default class ToolbarBuilder extends Component<ToolbarBuilderAttrs> {
       return Math.abs(e.clientY - center(rects, row)) < Math.abs(e.clientY - center(rects, best)) ? row : best;
     }, rows[0]);
 
+    // Before chip i when the pointer is on its inline-start half (the right half right to left).
+    const rtl = isRtl(e.currentTarget as HTMLElement);
     for (const i of targetRow) {
-      if (e.clientX < rects[i].left + rects[i].width / 2) return i;
+      const mid = rects[i].left + rects[i].width / 2;
+      if (rtl ? e.clientX > mid : e.clientX < mid) return i;
     }
     return targetRow[targetRow.length - 1] + 1;
   }
@@ -212,7 +216,7 @@ export default class ToolbarBuilder extends Component<ToolbarBuilderAttrs> {
       this.commit(this.keys.filter((k) => k !== b.key));
     } else if (where === 'toolbar' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
-      const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
+      const to = index + arrowStep(e.key, e.currentTarget as HTMLElement);
       if (to < 0 || to >= this.keys.length) return;
       const next = [...this.keys];
       [next[index], next[to]] = [next[to], next[index]];

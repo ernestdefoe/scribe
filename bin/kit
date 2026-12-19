@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# UI kit tool. See README, "UI kit".
+#
+#   bin/kit sync <template>    (a COMMITTED template checkout; its sha goes into kit.lock) bring the kit pieces this extension USES (what its own TS and LESS import, plus
+#                              the pieces those need) from a checkout of ernestdefoe/flarum-extension-template;
+#                              unused pieces are removed. To add a piece: import it, then sync.
+#   bin/kit prune              the same against this extension's own copy: run once after generating a repo
+#                              from the template, which arrives with every piece
+#   bin/kit check              kit files unchanged since the last sync (kit.lock), none unused, no dollar sign
+#                              in any kit file, prefix.ts present, the LESS namespace matches the prefix
+#   bin/kit lock [version]     (in the template only) rewrite kit.lock after a deliberate kit change
+#
+# Kit files are copied, never edited in place: a fix goes into the template, then `bin/kit sync`.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+DIRS=(js/src/common/kit js/src/forum/kit js/src/admin/kit less/kit)
+OWNED=js/src/common/kit/prefix.ts
+
+files() {
+  local dir
+  for dir in "${DIRS[@]}"; do
+    [ -d "$dir" ] || continue
+    find "$dir" -type f ! -path "$OWNED" | LC_ALL=C sort
+  done
+}
+
+hash() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+write_lock() {
+  local version=$1 from=${2:-} f
+  {
+    echo "version $version"
+    [ -n "$from" ] && echo "from $from"
+    while IFS= read -r f; do echo "$(hash "$f") $f"; done < <(files)
+  } > kit.lock
+}
+
+# A prefix is needed when a kit file in use builds class names (imports ./prefix) or the LESS calls a kit
+# namespace. rtl.ts on its own needs none.
+needs_prefix() {
+  local f
+  while IFS= read -r f; do
+    grep -q "from '\./prefix'" "$f" && return 0
+  done < <(files)
+  grep -qs '#edkit-' less/*.less && return 0
+  return 1
+}
+
+is_template() {
+  grep -q '{' "$OWNED" 2>/dev/null
+}
+
+# The kit files this extension needs, as paths relative to the repo, resolved against the kit in $1 (a repo
+# root holding the same kit folders): what the extension's own code imports, then what those import.
+needed() {
+  local src=$1 name f found changed
+  local -a want=() queue=()
+  # TS/JS: imports of a kit module from outside the kit ('../../common/kit/Card', '../kit/composerChip').
+  while IFS= read -r name; do queue+=("$name"); done < <(
+    find js/src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \) ! -path '*/kit/*' -exec cat {} + 2>/dev/null | grep -vE '^[[:space:]]*(//|/?[*])' | grep -oE "(from|import\\() *['\"][^'\"]*kit/[A-Za-z]+['\"]" | grep -oE "kit/[A-Za-z]+['\"]" | sed -E "s#kit/([A-Za-z]+).*#\1#" | sort -u
+  )
+  # LESS: @import "kit/x" in the extension's own less files.
+  while IFS= read -r name; do queue+=("less:$name"); done < <(
+    grep -hvE '^[[:space:]]*//' less/*.less 2>/dev/null | grep -oE '@import[^"]*"kit/[a-z-]+' | sed -E 's#.*kit/##' | sort -u
+  )
+  [ "${#queue[@]}" -gt 0 ] || return 0
+
+  changed=1
+  while [ "$changed" = 1 ]; do
+    changed=0
+    for name in "${queue[@]}"; do
+      found=""
+      case "$name" in
+        less:*)
+          f="less/kit/${name#less:}.less"
+          [ -f "$src/$f" ] && found=$f
+          ;;
+        *)
+          for dir in js/src/common/kit js/src/forum/kit js/src/admin/kit; do
+            for ext in ts tsx; do
+              [ -z "$found" ] && [ -f "$src/$dir/$name.$ext" ] && found="$dir/$name.$ext"
+            done
+          done
+          ;;
+      esac
+      [ -n "$found" ] || { echo "kit: '${name#less:}' is imported but not in $src (bin/kit sync <template checkout>, or check the name)" >&2; exit 1; }
+      case " ${want[*]-} " in *" $found "*) continue ;; esac
+      want+=("$found")
+      changed=1
+      # What this piece imports from the kit: './k', '../../common/kit/k'. (LESS pieces import nothing;
+      # base.less is the extension's own import, checked by bin/kit check.)
+      case "$found" in
+        *.ts|*.tsx)
+          while IFS= read -r dep; do queue+=("$dep"); done < <(grep -hoE "from '(\./|\.\./\.\./common/kit/)[A-Za-z]+'" "$src/$found" | sed -E "s#.*/([A-Za-z]+)'#\1#" | sort -u)
+          ;;
+      esac
+    done
+  done
+  printf '%s\n' "${want[@]}" | grep -v "^$OWNED\$" | LC_ALL=C sort -u
+}
+
+check() {
+  local bad=0 f want got prefix
+
+  # 1. No dollar sign: the template's js/src and less folders go through Forgejo's variable expansion.
+  while IFS= read -r f; do
+    if grep -n '\$' "$f" >/dev/null; then
+      echo "kit: $f contains a dollar sign (Forgejo would expand it)"
+      bad=1
+    fi
+  done < <(files)
+
+  # 1b. No var() inside a border/outline shorthand: when the property is defined but empty (a theme's dark-mode
+  # rule pointing at a variable that isn't set), the whole shorthand is invalid at computed time and the width
+  # falls back to "medium" (3px): the composer chip grew 4px and sat 2px off in dark mode (kit 1.0.2).
+  while IFS= read -r f; do
+    case "$f" in *.less) ;; *) continue ;; esac
+    if grep -nE '^[[:space:]]*(border|border-(top|right|bottom|left)|outline)[[:space:]]*:[^;]*var\(' "$f" >/dev/null; then
+      echo "kit: $f puts a var() in a border/outline shorthand: write width, style and colour as longhands"
+      bad=1
+    fi
+  done < <(files)
+
+  # 2. Unchanged since the last sync or lock.
+  [ -f kit.lock ] || { echo "kit: no kit.lock"; exit 1; }
+  while read -r want f; do
+    [ "$want" = version ] && continue
+    [ "$want" = from ] && continue
+    if [ ! -f "$f" ]; then echo "kit: $f is in kit.lock but missing"; bad=1; continue; fi
+    got=$(hash "$f")
+    if [ "$got" != "$want" ]; then echo "kit: $f was edited by hand (fix it in the template, then bin/kit sync)"; bad=1; fi
+  done < kit.lock
+  while IFS= read -r f; do
+    grep -q " $f\$" kit.lock || { echo "kit: $f is not in kit.lock"; bad=1; }
+  done < <(files)
+
+  # 3. Nothing unused (the template itself carries every piece).
+  if [ ! -f "$OWNED" ] && needs_prefix; then echo "kit: $OWNED is missing"; exit 1; fi
+  if ! is_template; then
+    local used
+    used=$(needed .)
+    while IFS= read -r f; do
+      grep -qx "$f" <<<"$used" || { echo "kit: $f is not used (bin/kit prune)"; bad=1; }
+    done < <(files)
+  fi
+
+  # 4. base.less (the phone, focus-ring and scroll-x helpers) imported exactly when a kept piece calls them.
+  if ! is_template; then
+    local needs_base=0 piece
+    for piece in less/kit/*.less; do
+      [ -f "$piece" ] && [ "$piece" != less/kit/base.less ] || continue
+      grep -qE '\.(phone|focus-ring|scroll-x)\(' "$piece" && needs_base=1
+    done
+    if [ "$needs_base" = 1 ] && [ ! -f less/kit/base.less ]; then
+      echo 'kit: a piece uses the base helpers: add @import "kit/base"; to your namespace, then bin/kit sync'
+      bad=1
+    fi
+    if [ "$needs_base" = 0 ] && [ -f less/kit/base.less ]; then
+      echo 'kit: kit/base is imported but no piece you use needs it: remove the @import, then bin/kit prune'
+      bad=1
+    fi
+  fi
+
+  # 5. A TS piece in use has its styles imported (else it renders unstyled).
+  if ! is_template; then
+    local pair ts less all
+    # A list, not a pipe: under pipefail `files | grep -q` fails when grep stops reading early (SIGPIPE).
+    all=$(files)
+    for pair in Card:card Grid:grid Pill:pill EmptyState:empty Stat:stat Meter:meter List:list Toolbar:toolbar Tabs:tabs FormRow:form Pin:pin composerChip:chip; do
+      ts=${pair%%:*}
+      less=${pair##*:}
+      if grep -qE "/kit/$ts\.tsx?\$" <<<"$all" && ! grep -qx "less/kit/$less.less" <<<"$all"; then
+        echo "kit: $ts is used but its styles are not: add @import \"kit/$less\"; and #edkit-<Prefix> > .$less(<Prefix>); to your LESS"
+        bad=1
+      fi
+    done
+  fi
+
+  # 5b. addComposerChip only works (the chip AND the FoF Polls reply-order guard) when it runs in the forum's MAIN
+  # bundle: called only from a lazy chunk, it does nothing until that chunk happens to load (UI Kit Gallery 0.2.1).
+  # A warning, not a failure: an extension may mean it (the gallery adds its demo chip only on /ui-kit).
+  if ! is_template && [ -f js/src/forum/kit/composerChip.tsx ]; then
+    local entry reach queue next dep base root
+    root=$(pwd -P)
+    # Plain tests, not `ls a b | head`: under set -e + pipefail a missing name ends the whole script, silently.
+    entry=""
+    for f in js/src/forum/index.ts js/src/forum/index.tsx; do [ -z "$entry" ] && [ -f "$f" ] && entry=$f; done
+    [ -n "$entry" ] || entry=js/src/forum/index.ts
+    reach=" "
+    queue="$entry"
+    while [ -n "$queue" ]; do
+      next=""
+      for f in $queue; do
+        case "$reach" in *" $f "*) continue ;; esac
+        reach="$reach$f "
+        base=$(dirname "$f")
+        # Static imports only (from '…'); import('…') makes a lazy chunk and is not followed.
+        while IFS= read -r dep; do
+          for ext in .ts .tsx /index.ts /index.tsx; do
+            [ -f "$base/$dep$ext" ] && next="$next $(cd "$(dirname "$base/$dep$ext")" && pwd -P | sed "s#^$root/##")/$(basename "$base/$dep$ext")" && break
+          done
+        done < <(grep -hoE "from '\.{1,2}/[^']+'" "$f" | sed -E "s/^from '(.*)'$/\1/")
+      done
+      queue=$next
+    done
+    case "$reach" in
+      *" js/src/forum/kit/composerChip.tsx "*) ;;
+      *) echo "kit: warning: addComposerChip is not reached from the forum's main bundle ($entry), only from a lazy chunk: the chip and the FoF Polls reply-order guard stay off until that chunk loads" ;;
+    esac
+  fi
+
+  # 6. The prefix, and the LESS namespace that passes it (none needed when only rtl.ts is used).
+  prefix=""
+  [ -f "$OWNED" ] && prefix=$(sed -n "s/^export default '\(.*\)';/\1/p" "$OWNED")
+  if [ -f "$OWNED" ] && [ -z "$prefix" ]; then echo "kit: $OWNED has no export default '<Prefix>';"; bad=1; fi
+  if [ -n "$prefix" ] && ! is_template && ls less/*.less >/dev/null 2>&1; then
+    while IFS= read -r f; do
+      if grep -q '#edkit-' "$f" && ! grep -q "#edkit-$prefix " "$f"; then
+        echo "kit: $f uses a #edkit- namespace other than #edkit-$prefix"
+        bad=1
+      fi
+    done < <(grep -l 'kit/' less/*.less 2>/dev/null || true)
+  fi
+
+  local from
+  from=$(sed -n 's/^from //p' kit.lock)
+  [ "$bad" = 0 ] && echo "kit: ok ($(head -1 kit.lock)${from:+, from template $from}, $(files | wc -l | tr -d ' ') files, prefix ${prefix:-none})"
+  return "$bad"
+}
+
+# Copy exactly the needed pieces from $1 into this repo's kit folders, then lock at $2.
+install_from() {
+  local src=$1 version=$2 from=${3:-} dir f stage
+  stage=$(mktemp -d)
+  needed "$src" > "$stage/list"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    mkdir -p "$stage/$(dirname "$f")"
+    cp "$src/$f" "$stage/$f"
+  done < "$stage/list"
+  for dir in "${DIRS[@]}"; do
+    [ -d "$dir" ] || continue
+    # Only kit files go: prefix.ts is this extension's own.
+    find "$dir" -type f ! -path "$OWNED" -delete
+    find "$dir" -mindepth 1 -type d -empty -delete
+  done
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    mkdir -p "$(dirname "$f")"
+    cp "$stage/$f" "$f"
+  done < "$stage/list"
+  for dir in js/src/forum/kit js/src/admin/kit less/kit; do
+    [ -d "$dir" ] && [ -z "$(ls -A "$dir")" ] && rmdir "$dir"
+  done
+  rm -r -- "${stage:?}"
+  write_lock "$version" "$from"
+}
+
+sync() {
+  local src=${1:-} version
+  [ -n "$src" ] && [ -f "$src/kit.lock" ] || { echo "usage: bin/kit sync <path to a flarum-extension-template checkout>"; exit 1; }
+  version=$(head -1 "$src/kit.lock" | cut -d' ' -f2)
+  # Only a committed kit goes out: a template checkout someone is editing would hand out unreleased files (it did,
+  # 2026-12-18: an uncommitted 1.0.5 reached Shutter). The commit is recorded in kit.lock ("from <sha>").
+  local sha dirty
+  sha=$(git -C "$src" rev-parse --short=12 HEAD 2>/dev/null) || { echo "kit: $src is not a git checkout: sync only from a committed template"; exit 1; }
+  # The template's own repository, not some repository the folder happens to sit inside.
+  if [ "$(cd "$(git -C "$src" rev-parse --show-toplevel)" && pwd -P)" != "$(cd "$src" && pwd -P)" ]; then
+    echo "kit: $src is inside another git repository, not a template checkout of its own"
+    exit 1
+  fi
+  dirty=$(git -C "$src" status --porcelain -- "${DIRS[@]}" bin/kit kit.lock 2>/dev/null)
+  if [ -n "$dirty" ]; then
+    echo "kit: $src has uncommitted kit changes; refusing to sync them:"
+    printf '%s\n' "$dirty" | sed 's/^/  /'
+    exit 1
+  fi
+  install_from "$src" "$version" "$sha"
+  if [ ! -f "$OWNED" ] && needs_prefix; then
+    mkdir -p "$(dirname "$OWNED")"
+    echo "kit: created $OWNED with a placeholder prefix: set it to this extension's PascalCase name"
+    printf "export default 'ChangeMe';\n" > "$OWNED"
+  fi
+  # The tool itself comes along: a newer kit may need a newer bin/kit. It takes effect from the next run.
+  if ! cmp -s "$src/bin/kit" bin/kit; then
+    cp "$src/bin/kit" bin/kit.new && chmod +x bin/kit.new && mv bin/kit.new bin/kit
+    echo "kit: bin/kit updated from the template"
+  fi
+  echo "kit: synced $version from template $sha ($(files | wc -l | tr -d ' ') files)"
+  check
+}
+
+prune() {
+  local version snapshot dir
+  is_template && { echo "kit: the template keeps every piece"; exit 1; }
+  version=$(head -1 kit.lock | cut -d' ' -f2)
+  local from
+  from=$(sed -n 's/^from //p' kit.lock)
+  snapshot=$(mktemp -d)
+  for dir in "${DIRS[@]}"; do
+    [ -d "$dir" ] && mkdir -p "$snapshot/$dir" && cp -R "$dir/." "$snapshot/$dir/"
+  done
+  install_from "$snapshot" "$version" "$from"
+  rm -r -- "${snapshot:?}"
+  echo "kit: pruned to $(files | wc -l | tr -d ' ') files"
+  check
+}
+
+lock() {
+  local version=${1:-$(head -1 kit.lock 2>/dev/null | cut -d' ' -f2)}
+  [ -n "$version" ] || { echo "usage: bin/kit lock <version>"; exit 1; }
+  write_lock "$version"
+  check
+}
+
+case "${1:-}" in
+  check) check ;;
+  sync) sync "${2:-}" ;;
+  prune) prune ;;
+  lock) lock "${2:-}" ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
+esac

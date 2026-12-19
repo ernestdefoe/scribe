@@ -5,3 +5,5 @@
 /screenshots export-ignore
 /.github export-ignore
 /.oss-scanner export-ignore
+/bin/kit export-ignore
+/kit.lock export-ignore
