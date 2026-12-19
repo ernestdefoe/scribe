@@ -59,6 +59,39 @@ export function rangeToRestore(remembered: Remembered | null, selection: Selecti
   return { from: remembered.from, to: remembered.to };
 }
 
+interface Step {
+  docChanged: boolean;
+  before: PmDoc;
+  doc: PmDoc;
+  mapping: { map(pos: number, assoc?: number): number };
+}
+
+/**
+ * The remembered range after an edit, moved with the text it covers.
+ *
+ * 🚨 Without this a colour applied to the selection (d/338, MissGamerz
+ * 2026-12-19) left the remembered range on the document from BEFORE the
+ * colour, because applying a mark leaves the selection where it was and so
+ * fires no selection change. The range no longer matched the document and the
+ * second colour picked in a row had nothing to put back.
+ *
+ * Only an edit that starts from the remembered document is followed (a
+ * rebuilt editor's document is left to the content check in rangeToRestore).
+ * TipTap emits the transaction before its selection change, so a selection
+ * the member makes in the same transaction still replaces what this mapped.
+ * A range the edit deleted is forgotten.
+ */
+export function followEdits(current: Remembered | null, steps: Step[]): Remembered | null {
+  let next = current;
+  for (const step of steps) {
+    if (!next || !step.docChanged || next.doc !== step.before) continue;
+    const from = step.mapping.map(next.from, 1);
+    const to = step.mapping.map(next.to, -1);
+    next = from < to ? { from, to, doc: step.doc } : null;
+  }
+  return next;
+}
+
 /*
  * One composer is open at a time, so one slot. It lives outside the editor so
  * a redraw that rebuilds the editor (same content, new instance) still finds it.
@@ -75,6 +108,11 @@ interface EditorLike {
 /** Wire to the editor's selectionUpdate (and focus) events. */
 export function rememberSelection(editor: EditorLike): void {
   remembered = nextRemembered(remembered, editor.state.selection, editor.state.doc, editor.isFocused);
+}
+
+/** Wire to the editor's transaction event, with any appended transactions. */
+export function followEdit(transactions: Step[]): void {
+  remembered = followEdits(remembered, transactions);
 }
 
 /** Before a toolbar command: put the member's selection back if something collapsed it. */

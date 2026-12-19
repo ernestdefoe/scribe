@@ -309,7 +309,16 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
 
     if (kind === 'color' || kind === 'highlight') {
       const { mark, clearKey } = COLOR_PROMPT_TARGET[kind];
+      /*
+       * 🚨 The swatches and buttons here keep focus in the editor and put the
+       * member's selection back first, like the toolbar's own buttons (d/338,
+       * MissGamerz): on a forum where something collapses the selection, a
+       * colour otherwise landed on an empty cursor and nothing changed. The
+       * picker and hex field have to take focus to be typed in; the remembered
+       * range covers that too.
+       */
       const applyColor = (c: string) => {
+        restoreSelection(editor);
         editor.chain().focus().setMark(mark, { color: c }).run();
         close();
       };
@@ -318,7 +327,15 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
       return (
         <div className="Scribe-prompt Scribe-prompt--color">
           {SWATCHES.map((c) => (
-            <button type="button" className="Scribe-swatch" style={{ background: c }} aria-label={c} title={c} onclick={() => applyColor(c)} />
+            <button
+              type="button"
+              className="Scribe-swatch"
+              style={{ background: c }}
+              aria-label={c}
+              title={c}
+              onmousedown={keepEditorFocus}
+              onclick={() => applyColor(c)}
+            />
           ))}
           <input
             type="color"
@@ -355,6 +372,7 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
             {
               className: 'Button Button--primary Scribe-promptApply',
               disabled: !hexValid,
+              onmousedown: keepEditorFocus,
               onclick: () => applyColor(this.value.trim()),
             },
             app.translator.trans('ernestdefoe-scribe.forum.composer.apply')
@@ -362,7 +380,9 @@ export default class ScribeToolbar extends Component<ScribeToolbarAttrs> {
           {Button.component(
             {
               className: 'Button Button--link Scribe-promptClear',
+              onmousedown: keepEditorFocus,
               onclick: () => {
+                restoreSelection(editor);
                 editor.chain().focus().unsetMark(mark).run();
                 close();
               },

@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/core';
 import app from 'flarum/common/app';
 import extractText from 'flarum/common/utils/extractText';
 import ScribeToolbar from './components/ScribeToolbar';
-import { rememberSelection } from './selectionMemory';
+import { followEdit, rememberSelection } from './selectionMemory';
 import { allButtons, configuredToolbar } from './toolbarButtons';
 import type EditorDriverInterface from 'flarum/common/utils/EditorDriverInterface';
 import type { EditorDriverParams } from 'flarum/common/utils/EditorDriverInterface';
@@ -180,7 +180,10 @@ export default class ScribeEditorDriver implements EditorDriverInterface {
          */
         this.el.dispatchEvent(new Event('input', { bubbles: true }));
       },
-      onTransaction: () => {
+      onTransaction: ({ transaction, appendedTransactions }: { transaction: any; appendedTransactions?: any[] }) => {
+        // The remembered selection moves with the text it covers; see selectionMemory.
+        followEdit([transaction, ...(appendedTransactions ?? [])]);
+
         /*
          * 🚨 One bad listener must not take the editor down with it.
          *
