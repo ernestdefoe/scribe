@@ -860,9 +860,10 @@
     content: '';
     position: absolute;
     top: 50%;
-    inset-inline-start: 50%;
-    margin-block: -10px 0;
-    margin-inline: -7px 0;
+    // rtl: physical. A play triangle points right in every language, so it is centred
+    // physically (7px left of centre, for its weight), not by a logical offset that mirrors.
+    left: 50%;
+    margin: -10px 0 0 -7px;
     border-style: solid;
     border-width: 10px 0 10px 18px;
     border-color: transparent transparent transparent #fff;
